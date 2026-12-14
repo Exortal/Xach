@@ -61,6 +61,11 @@ impl Snapshot {
                 "Reviewed",
                 "Check the recorded outcome below. Run a Windows Security scan if the activity was unexpected.",
             )
+        } else if self.frozen == Some(id) && self.quarantine_at.is_some() {
+            (
+                "Awaiting automatic quarantine",
+                "Check the app and its location. If you do nothing, Xach will try to stop the app, save an encrypted copy and remove the original.",
+            )
         } else if self.frozen == Some(id) {
             (
                 "Temporarily frozen",

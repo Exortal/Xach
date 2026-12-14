@@ -12,6 +12,7 @@ use std::{
     os::windows::fs::MetadataExt,
     os::windows::io::{AsRawHandle, OwnedHandle},
     ptr::null_mut,
+    sync::Weak,
 };
 use windows_sys::{
     Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation},
@@ -288,8 +289,13 @@ fn validate(file: &File, reader: &Reader, rights: u32) -> Result<OwnedHandle> {
 pub fn check(file: &File, r: &Reader) -> Result<()> {
     validate(file, r, 0).map(drop)
 }
-pub fn terminate(file: &File, r: &Reader) -> Result<()> {
+pub fn terminate(file: &File, r: &Reader, suspension: Option<&Weak<OwnedHandle>>) -> Result<()> {
     let h = validate(file, r, PROCESS_TERMINATE)?;
+    // Revalidation can take longer than the independent release timer.
+    // Pin the live freeze across the stop, or refuse if it already expired.
+    let _pin = suspension
+        .map(|state| state.upgrade().context("Freeze ended during verification"))
+        .transpose()?;
     // SAFETY: revalidated, pinned process handle. No PID lookup after validation.
     ok(unsafe { TerminateProcess(h.as_raw_handle(), 1) })?;
     // SAFETY: the synchronized handle remains open until the wait returns.
@@ -360,13 +366,14 @@ pub(crate) fn remediate(
     r: &Reader,
     expected: ImageId,
     backup: Option<(&Vault, u64)>,
+    suspension: Option<&Weak<OwnedHandle>>,
 ) -> Result<()> {
     let target = ImageTarget::open(r.path.as_ref(), false)?;
     ensure!(
         identify(&target.file, r.started)?.0 == expected,
         "Executable changed since alert"
     );
-    terminate(file, r)?;
+    terminate(file, r, suspension)?;
     // Windows requires the loaded image to exit before an exclusive DELETE
     // open. Hold the parent handles and verify identity again across that gap.
     drop(target.file);

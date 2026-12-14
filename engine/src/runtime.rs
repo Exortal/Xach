@@ -9,9 +9,10 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    os::windows::io::OwnedHandle,
     path::PathBuf,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         mpsc::{self, Receiver, RecvTimeoutError, SyncSender},
     },
     thread::{self, JoinHandle},
@@ -48,6 +49,8 @@ pub struct Snapshot {
     pub last_test: Option<(i64, bool)>,
     pub last_report: Option<(u64, crate::TestReport)>,
     pub frozen: Option<u64>,
+    pub quarantine_at: Option<Instant>,
+    pub release_at: Option<Instant>,
     pub trusted: usize,
     pub error: Option<String>,
 }
@@ -93,7 +96,7 @@ pub enum Command {
     SetResponseMode(ResponseMode),
     Test,
     Respond(u64, Action),
-    Resume,
+    Resume(u64),
     ClearTrust,
     Retry,
 }
@@ -207,10 +210,42 @@ impl Drop for Monitor {
         }
     }
 }
+const DECISION_TIME: Duration = Duration::from_secs(120);
+const FREEZE_LIMIT: Duration = Duration::from_secs(30);
+
 struct Lease {
     id: u64,
+    quarantine_at: Option<Instant>,
+    release_at: Instant,
+    state: Weak<OwnedHandle>,
     release: mpsc::Sender<()>,
     timer: JoinHandle<()>,
+}
+impl Lease {
+    fn start(id: u64, handle: OwnedHandle, timed: bool) -> Result<Self> {
+        let now = Instant::now();
+        let quarantine_at = timed.then_some(now + DECISION_TIME);
+        // Give revalidation its own bounded window. A blocked monitor must
+        // neither strand the app nor act automatically after release.
+        let release_at = quarantine_at.unwrap_or(now) + FREEZE_LIMIT;
+        let handle = Arc::new(handle);
+        let state = Arc::downgrade(&handle);
+        let (release, rx) = mpsc::channel();
+        let timer = thread::Builder::new()
+            .name("suspension-limit".into())
+            .spawn(move || {
+                let _ = rx.recv_timeout(release_at.saturating_duration_since(Instant::now()));
+                drop(handle);
+            })?;
+        Ok(Self {
+            id,
+            quarantine_at,
+            release_at,
+            state,
+            release,
+            timer,
+        })
+    }
 }
 struct Engine {
     start_sequence: u64,
@@ -473,6 +508,8 @@ impl Engine {
             last_report: self.log.last_report.clone(),
             trusted: self.trusted.len(),
             frozen,
+            quarantine_at: self.frozen.as_ref().and_then(|f| f.quarantine_at),
+            release_at: self.frozen.as_ref().map(|f| f.release_at),
             error: None,
         }
     }
@@ -635,7 +672,7 @@ impl Engine {
         }
         Ok(true)
     }
-    fn act(&mut self, id: u64, action: Action) -> Result<()> {
+    fn act(&mut self, id: u64, action: Action, automatic: bool) -> Result<()> {
         let view = self.snapshot();
         let event = view
             .pending()
@@ -671,34 +708,65 @@ impl Engine {
             Action::Freeze | Action::Terminate | Action::Quarantine | Action::Delete => {
                 ensure!(self.log.enabled, "Monitoring paused");
                 if action == Action::Terminate {
-                    process::terminate(&file, r)?;
+                    process::terminate(&file, r, None)?;
                 } else if matches!(action, Action::Quarantine | Action::Delete) {
                     let &(_, image) = self
                         .images
                         .get(&b.kind)
                         .filter(|(seq, _)| *seq == id)
                         .context("No verified executable fingerprint for this alert")?;
+                    let suspension = if automatic {
+                        let lease = self
+                            .frozen
+                            .as_ref()
+                            .filter(|f| f.id == id)
+                            .context("Freeze ended")?;
+                        Some(&lease.state)
+                    } else {
+                        None
+                    };
                     process::remediate(
                         &file,
                         r,
                         image,
                         (action == Action::Quarantine).then_some((&self.vault, id)),
+                        suspension,
                     )?;
                 } else {
-                    let lease = process::freeze(&file, r)?;
-                    let (release, rx) = mpsc::channel();
-                    let timer = thread::Builder::new()
-                        .name("suspension-limit".into())
-                        .spawn(move || {
-                            let _ = rx.recv_timeout(Duration::from_secs(30));
-                            drop(lease);
-                        })?;
-                    self.frozen = Some(Lease { id, release, timer });
+                    let timed = automatic
+                        && view.response_mode == ResponseMode::TimedQuarantine
+                        && view.verified_images.contains(&id);
+                    self.frozen = Some(Lease::start(id, process::freeze(&file, r)?, timed)?);
                 }
             }
             Action::AllowOnce => (),
         }
         Ok(())
+    }
+    fn tick_freeze(&mut self, now: Instant) -> Result<bool> {
+        let Some(lease) = self.frozen.as_mut() else {
+            return Ok(false);
+        };
+        let id = lease.id;
+        if lease.timer.is_finished() || now >= lease.release_at {
+            if lease.quarantine_at.is_some() {
+                self.record_response(
+                    id,
+                    Change::Issue,
+                    "Automatic quarantine skipped · freeze expired",
+                )?;
+            }
+            self.resume()?;
+            return Ok(true);
+        }
+        if lease.quarantine_at.is_some_and(|deadline| now >= deadline) {
+            // A logged refusal also returns Ok. Consume the deadline first
+            // so a failed attempt can never repeat or target another alert.
+            lease.quarantine_at = None;
+            self.respond(id, Action::Quarantine, true)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
     fn resume(&mut self) -> Result<()> {
         if let Some(lease) = self.frozen.take() {
@@ -739,6 +807,11 @@ impl Engine {
         let label = match action {
             Action::AllowOnce => "Allowed once",
             Action::Trust => "Trusted for this decoy until exit",
+            Action::Freeze
+                if automatic && self.log.response_mode == ResponseMode::TimedQuarantine =>
+            {
+                "Automatically frozen for up to 30 s · file unverified, no automatic quarantine"
+            }
             Action::Freeze if automatic => "Automatically frozen for up to 30 s",
             Action::Freeze => "Frozen for up to 30 s",
             Action::Terminate => "Process terminated",
@@ -771,9 +844,26 @@ impl Engine {
                 );
             }
         }
-        match self.act(id, action) {
+        if !automatic
+            && action != Action::Freeze
+            && let Some(lease) = self.frozen.as_mut().filter(|f| f.id == id)
+        {
+            lease.quarantine_at = None;
+        }
+        match self.act(id, action, automatic) {
             Ok(()) => {
                 if action == Action::Freeze {
+                    if self
+                        .frozen
+                        .as_ref()
+                        .is_some_and(|f| f.quarantine_at.is_some())
+                    {
+                        return self.record_response(
+                            id,
+                            Change::Action,
+                            "Automatically frozen · quarantine in 2 minutes unless you respond",
+                        );
+                    }
                     return self.record_response(id, Change::Action, label);
                 }
                 if self.frozen.as_ref().is_some_and(|lease| lease.id == id) {
@@ -809,9 +899,23 @@ impl Engine {
                 self.refresh = Instant::now();
             }
             Command::SetResponseMode(mode) => {
+                if mode != self.log.response_mode
+                    && let Some(lease) = self.frozen.as_mut()
+                    && lease.quarantine_at.take().is_some()
+                {
+                    let id = lease.id;
+                    self.record_response(
+                        id,
+                        Change::Action,
+                        "Timed quarantine canceled · policy changed",
+                    )?;
+                }
                 self.log.record(
                     Change::ResponseMode(mode),
                     match mode {
+                        ResponseMode::TimedQuarantine => {
+                            "Auto-freeze and prompt · quarantine after 2 minutes"
+                        }
                         ResponseMode::Prompt => "Auto-freeze enabled · ask before removal",
                         ResponseMode::AutoQuarantine => {
                             "Auto-freeze and automatic quarantine enabled"
@@ -831,7 +935,11 @@ impl Engine {
                 self.log.record_test(probe(&self.vault))?;
             }
             Command::Respond(id, action) => self.respond(id, action, false)?,
-            Command::Resume => self.resume()?,
+            Command::Resume(id) => {
+                if self.frozen.as_ref().is_some_and(|f| f.id == id) {
+                    self.resume()?;
+                }
+            }
             Command::ClearTrust => {
                 self.trusted.clear();
                 self.log
@@ -844,10 +952,6 @@ impl Engine {
         let mut changed = true;
         loop {
             changed |= self.detect()?;
-            if self.frozen.as_ref().is_some_and(|f| f.timer.is_finished()) {
-                self.resume()?;
-                changed = true;
-            }
             let full = self.refresh <= Instant::now();
             if full || self.retry <= Instant::now() {
                 for k in CATALOG {
@@ -892,6 +996,7 @@ impl Engine {
             match rx.recv_timeout(wait) {
                 Ok(cmd) => {
                     self.command(cmd)?;
+                    self.tick_freeze(Instant::now())?;
                     changed = true;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
@@ -899,7 +1004,7 @@ impl Engine {
                     self.resume()?;
                     return Ok(());
                 }
-                Err(RecvTimeoutError::Timeout) => (),
+                Err(RecvTimeoutError::Timeout) => changed |= self.tick_freeze(Instant::now())?,
             }
         }
     }
@@ -1191,6 +1296,96 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn timed_quarantine_waits_and_refuses_only_once_if_revalidation_fails() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut e = Engine::new(t.path().into())?;
+        let id = e.log.record(Change::Alert, "No holder", None, None)?;
+        let lease = Lease::start(id, tempfile::tempfile()?.into(), true)?;
+        let deadline = lease.quarantine_at.context("No decision timer")?;
+        let release = lease.release_at;
+        e.frozen = Some(lease);
+        assert!(!e.tick_freeze(deadline - Duration::from_millis(1))?);
+        assert!(e.tick_freeze(deadline)?);
+        assert_eq!(e.snapshot().frozen, Some(id));
+        assert_eq!(e.snapshot().quarantine_at, None);
+        assert!(!e.tick_freeze(deadline + Duration::from_secs(1))?);
+        assert!(e.tick_freeze(release)?);
+        let view = e.snapshot();
+        assert!(view.frozen.is_none());
+        assert!(view.pending().any(|event| event.seq == id));
+        assert_eq!(
+            view.events
+                .iter()
+                .filter(|event| matches!(event.change, Change::Issue))
+                .count(),
+            1
+        );
+        assert_eq!(
+            view.events
+                .iter()
+                .filter(|event| event.detail.starts_with("Automatic request"))
+                .count(),
+            1
+        );
+        Ok(())
+    }
+    #[test]
+    fn expired_freeze_never_attempts_quarantine() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut e = Engine::new(t.path().into())?;
+        let id = e.log.record(Change::Alert, "No holder", None, None)?;
+        let lease = Lease::start(id, tempfile::tempfile()?.into(), true)?;
+        let release = lease.release_at;
+        e.frozen = Some(lease);
+        assert!(e.tick_freeze(release)?);
+        assert!(e.snapshot().frozen.is_none());
+        assert!(
+            e.log
+                .history
+                .iter()
+                .any(|event| event.detail.contains("quarantine skipped"))
+        );
+        assert!(
+            !e.log
+                .history
+                .iter()
+                .any(|event| event.detail.starts_with("Automatic request"))
+        );
+        Ok(())
+    }
+    #[test]
+    fn timed_freeze_honors_only_matching_decisions_and_cancels_on_policy_change() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut e = Engine::new(t.path().into())?;
+        let other = e.log.record(Change::Alert, "Earlier alert", None, None)?;
+        for decision in [
+            Command::Resume as fn(u64) -> Command,
+            |id| Command::Respond(id, Action::AllowOnce),
+            |_| Command::Monitor(false),
+            |_| Command::SetResponseMode(ResponseMode::Prompt),
+        ] {
+            let id = e.log.record(Change::Alert, "Test alert", None, None)?;
+            let lease = Lease::start(id, tempfile::tempfile()?.into(), true)?;
+            let deadline = lease.quarantine_at.context("No decision timer")?;
+            e.frozen = Some(lease);
+            e.command(Command::Resume(other))?;
+            e.command(Command::Respond(other, Action::AllowOnce))?;
+            assert_eq!(e.snapshot().quarantine_at, Some(deadline));
+            e.command(decision(id))?;
+            assert!(e.snapshot().quarantine_at.is_none());
+            assert!(!e.tick_freeze(deadline)?);
+            if e.log.response_mode == ResponseMode::Prompt {
+                assert_eq!(e.snapshot().frozen, Some(id));
+                e.resume()?;
+            }
+            assert!(e.snapshot().frozen.is_none());
+            if !e.log.enabled {
+                e.command(Command::Monitor(true))?;
+            }
+        }
+        Ok(())
+    }
+    #[test]
     fn automatic_quarantine_requires_a_live_freeze() -> Result<()> {
         let t = tempfile::tempdir()?;
         let mut e = Engine::new(t.path().into())?;
@@ -1215,11 +1410,12 @@ mod tests {
         let t = tempfile::tempdir()?;
         let load = || Engine::new(t.path().into());
         let mut e = load()?;
-        assert_eq!(e.snapshot().response_mode, ResponseMode::Prompt);
+        assert_eq!(e.snapshot().response_mode, ResponseMode::TimedQuarantine);
         for mode in [
             ResponseMode::AutoQuarantine,
             ResponseMode::Manual,
             ResponseMode::Prompt,
+            ResponseMode::TimedQuarantine,
         ] {
             e.command(Command::SetResponseMode(mode))?;
             drop(e);
@@ -1250,11 +1446,11 @@ mod tests {
             Action::Quarantine,
             Action::Delete,
         ] {
-            assert!(e.act(id, a).is_err());
+            assert!(e.act(id, a, false).is_err());
         }
         e.command(Command::Respond(id, Action::AllowOnce))?;
         assert!(e.snapshot().pending().next().is_none());
-        assert!(e.act(id, Action::AllowOnce).is_err());
+        assert!(e.act(id, Action::AllowOnce, false).is_err());
         Ok(())
     }
 }

@@ -165,7 +165,10 @@ fn views_at_minimum_size() {
         (Page::Overview, "Run self-test"),
         (Page::Decoys, "Armed"),
         (Page::History, "Access alerts only"),
-        (Page::Settings, "Session trust"),
+        (
+            Page::Settings,
+            "Freeze & ask, then quarantine after 2 minutes",
+        ),
     ] {
         app.page = page;
         let visible = render(&mut app);
@@ -483,6 +486,44 @@ fn tray_reopens_for_fresh_alerts_and_monitor_failure() {
 }
 
 #[test]
+fn timed_freeze_survives_dismissal_and_shows_deadline_during_confirmation() {
+    let ctx = Context::default();
+    let mut app = fixture();
+    app.hidden = true;
+    let mut next = incident().data;
+    let now = Instant::now();
+    next.frozen = Some(1);
+    next.quarantine_at = Some(now + Duration::from_secs(120));
+    next.release_at = Some(now + Duration::from_secs(150));
+    assert_eq!(freeze_status(&next, now), "Automatic quarantine in 2:00");
+    assert_eq!(
+        freeze_status(&next, now + Duration::from_millis(119999)),
+        "Automatic quarantine in 0:01"
+    );
+    app.apply_snapshot(&ctx, next.clone());
+    assert!(!app.hidden);
+    assert_eq!(app.inspect, Some(1));
+    let prompt = render(&mut app);
+    assert!(prompt.contains("Closing this alert keeps the timer running"));
+    app.inspect = None;
+    app.apply_snapshot(&ctx, next.clone());
+    assert!(app.inspect.is_none());
+    assert!(render(&mut app).contains("Automatic quarantine in"));
+    app.inspect = Some(1);
+    app.confirm = Some((1, Action::Delete));
+    let confirm = render(&mut app);
+    assert!(confirm.contains("Confirm deletion"));
+    assert!(confirm.contains("Back"));
+    assert!(confirm.contains("Resume now cancels quarantine"));
+    next.quarantine_at = None;
+    assert_eq!(freeze_status(&next, now), "Freeze ends in 2:30");
+    next.frozen = None;
+    next.release_at = None;
+    app.apply_snapshot(&ctx, next);
+    assert!(app.confirm.is_none());
+}
+
+#[test]
 fn freeze_prompts_only_once_and_respects_pending_confirmation() {
     let ctx = Context::default();
     for (mode, heading) in [
@@ -711,11 +752,11 @@ fn review_clicks_and_confirmation_guards() {
     ui.app.inspect = None;
     ui.app.data.frozen = Some(1);
     ui.click("Resume now");
-    assert!(matches!(ui.app.sent.pop(), Some(Command::Resume)));
+    assert!(matches!(ui.app.sent.pop(), Some(Command::Resume(1))));
     ui.click("Review");
     assert_eq!(ui.app.inspect, Some(1));
     ui.click("Resume now");
-    assert!(matches!(ui.app.sent.pop(), Some(Command::Resume)));
+    assert!(matches!(ui.app.sent.pop(), Some(Command::Resume(1))));
     ui.app.inspect = None;
     ui.click("History");
     ui.hints(&["Windows saw"]);
@@ -1125,6 +1166,7 @@ fn appearance_and_policy_clicks() {
     ui.hints(&[
         "System switches",
         "Windows accent",
+        "The countdown continues",
         "Nothing is removed",
         "After a successful freeze",
         "Stopping the app",
@@ -1157,9 +1199,10 @@ fn appearance_and_policy_clicks() {
             "Auto-freeze & auto-quarantine",
             ResponseMode::AutoQuarantine,
         ),
+        ("Auto-freeze & prompt to delete", ResponseMode::Prompt),
         (
-            "Auto-freeze & prompt to delete (Recommended)",
-            ResponseMode::Prompt,
+            "Freeze & ask, then quarantine after 2 minutes",
+            ResponseMode::TimedQuarantine,
         ),
     ] {
         ui.click(label);

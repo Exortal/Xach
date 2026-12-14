@@ -4,7 +4,10 @@ use aba_engine::{Action, Change, Command, Event, Monitor, ResponseMode, Snapshot
 use chrono::{DateTime, Local};
 use eframe::egui::{self, *};
 use egui_phosphor::regular as icon;
-use std::{process::ExitCode, time::Duration};
+use std::{
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
 mod brand;
 mod diagnostics;
@@ -162,6 +165,19 @@ fn link(ui: &mut Ui, s: &str) -> bool {
 }
 fn date(e: &Event) -> String {
     local_time(e.time)
+}
+fn freeze_status(view: &Snapshot, now: Instant) -> String {
+    let Some(deadline) = view.quarantine_at.or(view.release_at) else {
+        return "App paused".into();
+    };
+    let remaining = deadline.saturating_duration_since(now).as_secs_f64().ceil() as u64;
+    let time = format!("{}:{:02}", remaining / 60, remaining % 60);
+    match (view.quarantine_at.is_some(), remaining) {
+        (true, 0) => "Checking app for quarantine…".into(),
+        (true, _) => format!("Automatic quarantine in {time}"),
+        (false, 0) => "Releasing freeze…".into(),
+        (false, _) => format!("Freeze ends in {time}"),
+    }
 }
 fn local_time(time: i64) -> String {
     DateTime::from_timestamp_millis(time)
@@ -395,6 +411,13 @@ impl App {
                 ));
             }
         }
+        if self.data.frozen != view.frozen
+            && self
+                .confirm
+                .is_some_and(|(id, _)| Some(id) == self.data.frozen)
+        {
+            self.confirm = None;
+        }
         // Only interrupt for a new, still-paused incident. A refresh must
         // never reopen a dismissed window or replace a confirmation.
         if let Some(id) = view.frozen
@@ -546,12 +569,15 @@ impl App {
         if let Some(id) = self.data.frozen {
             ui.horizontal_wrapped(|ui| {
                 ui.label(text(
-                    format!("Event #{id}   ·   Temporary freeze active"),
+                    format!(
+                        "Event #{id}   ·   {}",
+                        freeze_status(&self.data, Instant::now())
+                    ),
                     15.,
                     p.amber,
                 ));
                 if button(ui, "Resume now", true) {
-                    self.send(Command::Resume);
+                    self.send(Command::Resume(id));
                 }
                 if link(ui, "Review") {
                     self.inspect = Some(id);
@@ -668,6 +694,7 @@ impl App {
                             &format!(
                                 "{armed} of {total} decoys armed   ·   {}",
                                 match self.data.response_mode {
+                                    ResponseMode::TimedQuarantine => "Freeze & ask · quarantine after 2 minutes",
                                     ResponseMode::Prompt => "Auto-freeze & ask before removal",
                                     ResponseMode::AutoQuarantine => "Auto-freeze & auto-quarantine",
                                     ResponseMode::Manual => "Auto-freeze & ask what to do",
@@ -1083,21 +1110,27 @@ impl App {
         let mut selection = mode;
         for (choice, label, summary, hint) in [
             (
+                ResponseMode::TimedQuarantine,
+                "Freeze & ask, then quarantine after 2 minutes",
+                "No reply? Xach tries to quarantine the verified app. Legitimate apps can trigger this.",
+                "The countdown continues if you close the alert. Choose Resume now to cancel. Xach rechecks the frozen app and saves an encrypted copy before removing its file. There is no in-app restore.",
+            ),
+            (
                 ResponseMode::Prompt,
-                "Auto-freeze & prompt to delete (Recommended)",
-                "Pause the app and ask before removing its file.",
+                "Auto-freeze & prompt to delete",
+                "Pause for up to 30 seconds. Always ask before removing the file.",
                 "Xach pauses the app and asks whether to quarantine or permanently delete its file. Nothing is removed without your confirmation.",
             ),
             (
                 ResponseMode::AutoQuarantine,
                 "Auto-freeze & auto-quarantine",
-                "Stop the app and remove its verified file without asking. Xach keeps an encrypted copy.",
+                "Quarantine immediately without asking. Keep an encrypted copy.",
                 "After a successful freeze, Xach rechecks the app and its file, stops the app, then saves an encrypted copy before removing the original. Even a harmless app could trigger this. See History for the result.",
             ),
             (
                 ResponseMode::Manual,
                 "Freeze & ask what to do (Manual decision)",
-                "Choose whether to allow, stop, quarantine or delete.",
+                "Pause for up to 30 seconds and show all available actions.",
                 "Xach pauses the app and shows all available actions. Stopping the app leaves its file in place. Quarantine keeps an encrypted copy. Deletion is permanent.",
             ),
         ] {
@@ -1110,7 +1143,7 @@ impl App {
         }
         body(
             ui,
-            "On Windows 11, Xach can pause one eligible background app for up to 30 seconds. Active browser windows and critical Windows processes are excluded.",
+            "Xach can pause one eligible background app at a time on Windows 11. Manual freezes and freezes without a verified file last up to 30 seconds.",
         );
         if selection != mode {
             self.send(Command::SetResponseMode(selection));
@@ -1162,8 +1195,11 @@ impl App {
         let controls = current && event.reader.as_ref().is_some_and(|r| r.control_candidate());
         let verified = self.data.verified_images.contains(&id);
         let frozen = self.data.frozen == Some(id);
-        let prompt =
-            frozen && self.data.response_mode == ResponseMode::Prompt && controls && verified;
+        let timed = frozen && self.data.quarantine_at.is_some();
+        let prompt = frozen
+            && (timed || self.data.response_mode == ResponseMode::Prompt)
+            && controls
+            && verified;
         if frozen {
             let question = if prompt {
                 "App paused. Quarantine or delete its file?"
@@ -1171,10 +1207,19 @@ impl App {
                 "App paused. What would you like to do?"
             };
             ui.label(text(question, 17., p.ink).strong());
-            body(
-                ui,
-                "The app resumes after 30 seconds if you take no action.",
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(text(freeze_status(&self.data, Instant::now()), 16., p.amber).strong());
+                if button(ui, "Resume now", false) {
+                    self.send(Command::Resume(id));
+                    self.confirm = None;
+                }
+            });
+            if timed {
+                body(
+                    ui,
+                    "Closing this alert keeps the timer running. Resume now cancels quarantine.",
+                );
+            }
         }
         if controls
             && let Some((target, action)) = self.confirm
@@ -1201,7 +1246,7 @@ impl App {
                 ui.add(Label::new(RichText::new(&reader.path).monospace()).wrap());
             }
             ui.horizontal_wrapped(|ui| {
-                if button(ui, "Cancel", true) {
+                if button(ui, if timed { "Back" } else { "Cancel" }, true) {
                     self.confirm = None;
                 }
                 if button(ui, label, false) {
@@ -1219,9 +1264,6 @@ impl App {
             self.file_actions(ui, id, true);
         }
         ui.horizontal_wrapped(|ui| {
-            if frozen && button(ui, "Resume now", false) {
-                self.send(Command::Resume);
-            }
             if button(ui, "Allow once", !prompt) {
                 self.respond(id, Action::AllowOnce);
             }
@@ -1391,6 +1433,9 @@ impl App {
     }
     fn draw(&mut self, ctx: &Context) {
         self.theme.refresh(ctx);
+        if self.data.frozen.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             if self.confirm_exit {
                 self.confirm_exit = false;

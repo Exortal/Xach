@@ -57,7 +57,7 @@
             <a href="media/overview.png" data-alt="Overview showing active monitoring and 43 armed decoys.">Overview</a>
             <a href="media/decoys.png" data-alt="Decoys lists browser profiles and the watch status for each.">Decoys</a>
             <a href="media/report.png" data-alt="All five checks in the local file self-test passed.">Self-test</a>
-            <a href="media/light.png" data-alt="Settings in light mode with the default response selected.">Settings</a>
+            <a href="media/light.png" data-alt="Xach settings in light mode.">Settings</a>
           </figcaption>
         </figure>
       </div>
@@ -97,7 +97,8 @@
         <details>
           <summary>What does an alert mean?</summary>
           <p>Windows signaled activity on a decoy. Search and backup tools can trigger this, and the app still holding the file may differ from the one that opened it. Review the details before acting.</p>
-          <p>By default, Xach can pause an eligible background process for up to 30 seconds and asks before removing a file. <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#process-controls">Review process controls</a>.</p>
+          <p>On Windows 11, new installations pause an eligible background app and ask what to do. After two minutes without an answer, Xach tries to quarantine the verified executable. <strong>Resume now</strong> cancels the countdown. Upgrades keep your previous setting. <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#process-controls">Review process controls</a>.</p>
+          <p>A stealer can read real files before touching a decoy. Stopping it may limit further activity, but cannot undo an earlier transfer.</p>
         </details>
         <details>
           <summary>What stays on my PC?</summary>

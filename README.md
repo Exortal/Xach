@@ -30,9 +30,9 @@ Xach creates files that look like password exports, browser logins and other sen
 
 1. Install Xach under your usual Windows account. Choose **Run self-test** on Overview to see Windows catch a test file opening.
 2. Select **Preview alert** to practice reviewing an example. Closing the dashboard keeps the monitor in the tray. Open Xach again after signing in to Windows.
-3. Review the file and app before acting. Xach can pause an eligible background process for up to 30 seconds. It asks before removing a file by default.
+3. Check **Settings → When an app opens a decoy**. On Windows 11, new installations freeze an eligible background app and ask what to do. If you miss the prompt, Xach tries to [quarantine the verified executable after two minutes](docs/guide.md#process-controls). **Resume now** cancels the countdown. Upgrades keep your previous setting.
 
-**Keep your antivirus enabled.** Backup tools and search indexers can trigger alerts. The app holding a file may differ from the app that opened it. Xach can miss activity that leaves its decoys alone.
+**Keep your antivirus enabled.** Backup tools and search indexers can trigger alerts. The app holding a file may differ from the app that opened it. A stealer can read real files first or miss the decoys entirely. Quarantine cannot undo an earlier transfer.
 
 ## Downloads and updates
 

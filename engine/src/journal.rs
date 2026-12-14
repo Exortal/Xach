@@ -18,6 +18,7 @@ const EXTRA_ALERTS: usize = 128;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResponseMode {
     #[default]
+    TimedQuarantine,
     Prompt,
     AutoQuarantine,
     Manual,
@@ -145,7 +146,8 @@ impl Journal {
             folders: Default::default(),
             full_decoys: Default::default(),
             enabled: true,
-            response_mode: ResponseMode::default(),
+            // Before timed quarantine, even an implicit default required confirmation.
+            response_mode: ResponseMode::Prompt,
         };
         for line in lines {
             let (event, stored): (Event, String) = serde_json::from_str(line)?;
@@ -157,6 +159,14 @@ impl Journal {
                 "Journal integrity check failed"
             );
             j.apply(event.sanitized(), hash);
+        }
+        if size == 0 {
+            j.record(
+                Change::ResponseMode(ResponseMode::default()),
+                "New installation · freeze and ask, then try quarantine after 2 minutes",
+                None,
+                None,
+            )?;
         }
         Ok(j)
     }
@@ -384,6 +394,27 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn only_a_new_history_enables_timed_quarantine_by_default() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let v = Vault::at(t.path())?;
+        for _ in 0..2 {
+            let j = Journal::load(&v)?;
+            assert_eq!(j.response_mode, ResponseMode::TimedQuarantine);
+            assert_eq!(j.history.len(), 1);
+        }
+        // An older history may contain no explicit preference at all.
+        let path = v.path.join("history.jsonl");
+        let raw = std::fs::read_to_string(&path)?;
+        let (header, _) = raw.split_once('\n').context("Missing history header")?;
+        std::fs::write(path, format!("{header}\n"))?;
+        let mut j = Journal::load(&v)?;
+        assert_eq!(j.response_mode, ResponseMode::Prompt);
+        j.record(Change::Note, "Existing installation", None, None)?;
+        drop(j);
+        assert_eq!(Journal::load(&v)?.response_mode, ResponseMode::Prompt);
+        Ok(())
+    }
+    #[test]
     fn reviewing_backlog_keeps_active_freeze_visible() -> Result<()> {
         let t = tempfile::tempdir()?;
         let v = Vault::at(t.path())?;
@@ -391,14 +422,15 @@ mod tests {
         for _ in 0..(RECENT + EXTRA_ALERTS + 2) {
             j.record(Change::Alert, "open", None, None)?;
         }
-        let (events, hidden) = j.review_window(Some(1));
-        assert_eq!(events.back().map(|e| e.seq), Some(1));
+        let first = *j.pending.keys().next().context("Missing pending alert")?;
+        let (events, hidden) = j.review_window(Some(first));
+        assert_eq!(events.back().map(|e| e.seq), Some(first));
         assert_eq!(hidden, 1);
-        j.record(Change::Resolved(1), "reviewed", None, None)?;
-        j.record(Change::Resolved(3), "reviewed", None, None)?;
+        j.record(Change::Resolved(first), "reviewed", None, None)?;
+        j.record(Change::Resolved(first + 2), "reviewed", None, None)?;
         let (events, hidden) = j.review_window(None);
         assert_eq!(hidden, 2);
-        assert!(events.iter().all(|e| e.seq > 3));
+        assert!(events.iter().all(|e| e.seq > first + 2));
         // Once setup activity fills the recent window, reviewing a visible
         // alert must bring the next oldest queued alert into view.
         for _ in 0..RECENT {
@@ -425,8 +457,8 @@ mod tests {
         let j = Journal::load(&v)?;
         assert!(!j.enabled);
         assert_eq!(j.history.len(), 256);
-        assert_eq!(j.history[0].seq, 258);
-        assert_eq!(j.history[255].seq, 3);
+        assert_eq!(j.history[0].seq, 259);
+        assert_eq!(j.history[255].seq, 4);
         Ok(())
     }
 }

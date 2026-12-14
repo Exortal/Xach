@@ -9,9 +9,16 @@ use std::{
 };
 
 fn until(m: &Monitor, ready: impl Fn(&Snapshot) -> bool) -> Result<Snapshot> {
+    until_timeout(m, Duration::from_secs(10), ready)
+}
+fn until_timeout(
+    m: &Monitor,
+    timeout: Duration,
+    ready: impl Fn(&Snapshot) -> bool,
+) -> Result<Snapshot> {
     let start = Instant::now();
     let mut last = None;
-    while start.elapsed() < Duration::from_secs(10) {
+    while start.elapsed() < timeout {
         if let Some(s) = m.poll() {
             ensure!(s.error.is_none(), "Worker failure {:?}", s.error);
             if ready(&s) {
@@ -92,15 +99,17 @@ fn owned_child_response() -> Result<()> {
     assert_eq!(r.parent, Some(std::process::id()));
     assert_eq!(std::path::Path::new(&r.path), exe);
     assert!(child.try_wait()?.is_none());
-    assert_eq!(state.response_mode, ResponseMode::Prompt);
+    assert_eq!(state.response_mode, ResponseMode::TimedQuarantine);
     assert_eq!(state.frozen, Some(id));
-    m.send(Command::Resume)?;
+    assert!(state.quarantine_at.is_some());
+    m.send(Command::Resume(id))?;
     until(&m, |s| s.frozen.is_none())?;
     let input = child.stdin.as_mut().context("No input")?;
     input.write_all(b"A")?;
     rx.recv_timeout(Duration::from_secs(3))?;
     m.send(Command::Respond(id, Action::Freeze))?;
-    until(&m, |s| s.frozen == Some(id))?;
+    let manual = until(&m, |s| s.frozen == Some(id))?;
+    assert!(manual.quarantine_at.is_none());
     input.write_all(b"B")?;
     assert_eq!(
         rx.recv_timeout(Duration::from_millis(300)),
@@ -139,6 +148,7 @@ fn owned_child_auto_response() -> Result<()> {
         (ResponseMode::Prompt, Action::Quarantine),
         (ResponseMode::Manual, Action::Delete),
         (ResponseMode::AutoQuarantine, Action::Quarantine),
+        (ResponseMode::TimedQuarantine, Action::Quarantine),
     ] {
         let temp = tempfile::tempdir()?;
         let exe = temp.path().join("fixture.exe");
@@ -162,7 +172,7 @@ fn owned_child_auto_response() -> Result<()> {
             .args(["--exact", "read_fixture", "--nocapture"])
             .env("ABA_INTEGRATION_READ", root.join(name))
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .spawn()?;
         let frozen = until(&monitor, |s| {
             s.events.iter().any(|e| matches!(e.change, Change::Alert))
@@ -198,8 +208,24 @@ fn owned_child_auto_response() -> Result<()> {
             ensure!(frozen.verified_images.contains(&id), "Image not verified");
             assert_eq!(frozen.frozen, Some(id));
             assert!(exe.try_exists()?);
-            monitor.send(Command::Respond(id, action))?;
-            until(&monitor, |s| {
+            let timeout = if mode == ResponseMode::TimedQuarantine {
+                let deadline = frozen.quarantine_at.context("Timer missing")?;
+                assert!(
+                    deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(115)
+                );
+                // A resumed fixture would acknowledge this input before exiting.
+                child
+                    .stdin
+                    .as_mut()
+                    .context("Missing input")?
+                    .write_all(b"A")?;
+                Duration::from_secs(140)
+            } else {
+                assert!(frozen.quarantine_at.is_none());
+                monitor.send(Command::Respond(id, action))?;
+                Duration::from_secs(10)
+            };
+            until_timeout(&monitor, timeout, |s| {
                 s.events.iter().any(|e| {
                     matches!(e.change,Change::Resolved(n) if n == id)
                         || e.detail.starts_with("Action incomplete")
@@ -216,6 +242,19 @@ fn owned_child_auto_response() -> Result<()> {
         assert!(latest.time >= event.time);
         assert!(result.frozen.is_none());
         assert_eq!(child.wait()?.code(), Some(1));
+        if let Some(deadline) = frozen.quarantine_at {
+            assert!(Instant::now() >= deadline);
+            let mut output = String::new();
+            child
+                .stdout
+                .take()
+                .context("Missing output")?
+                .read_to_string(&mut output)?;
+            assert!(
+                !output.contains("fixture-alive"),
+                "Child resumed before quarantine"
+            );
+        }
         assert!(!exe.try_exists()?);
         assert_eq!(
             root.join(format!("quarantine-{id}.bin")).try_exists()?,

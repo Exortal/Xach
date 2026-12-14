@@ -30,9 +30,15 @@ Stop if the hashes differ. Matching hashes check that you have the published byt
 
 ### Process controls
 
-By default Xach temporarily freezes eligible background processes and asks before removing a file. Under **Settings**, you can choose manual decisions or automatic quarantine. Automatic quarantine stops the verified process, stores an encrypted copy and removes the original file. A false alarm could interrupt a legitimate app. The response preference persists.
+**Settings → When an app opens a decoy → Freeze & ask, then quarantine after 2 minutes** is the default for a new history. Upgrading keeps your previous setting, including the old prompt-only default. Select the timed option to enable it on an existing installation.
 
-A temporary freeze holds one Windows process state-change handle. Use **Resume now** to release it early. A dedicated timer releases the handle after 30 seconds. **Terminate** requires confirmation and can destroy unsaved work. If the process identity or reason for access is unclear, leave it running.
+On Windows 11, Xach can freeze one eligible background app at a time. Windows 10 can still show alerts. Timed quarantine requires a successful automatic freeze and a verified executable of up to 32 MiB.
+
+1. The app stays paused while the alert and dashboard count down from two minutes. Closing the alert or hiding Xach in the tray leaves the countdown running.
+2. **Resume now** cancels the countdown and releases the app without dismissing the incident. **Allow once** also marks it reviewed. Changing the response setting cancels automatic quarantine for this incident. Pausing monitoring or exiting Xach releases the freeze.
+3. With no decision, Xach rechecks the paused app and its file at two minutes. If the checks pass, Xach stops the process, verifies the executable again and saves an encrypted copy before removing the original. A separate timer allows up to 30 extra seconds for checks before releasing the freeze. A failed check leaves the alert open for review. See **History** for the outcome.
+
+Legitimate apps can trigger alerts. Stopping them can lose unsaved work. **Xach has no built-in restore for quarantined files.** Choose **Auto-freeze & prompt to delete** or **Freeze & ask what to do (Manual decision)** to require confirmation before removal. These modes, manual freezes and freezes without a verified executable last up to 30 seconds. **Auto-freeze & auto-quarantine** tries to quarantine immediately.
 
 The engine checks a single current holder, process creation time, executable path, user and Windows session again before acting. Freeze and termination also restrict the executable location and signature result, reject critical processes, exclude common browsers and system paths, and check for top-level windows on the enumerated desktop. The action uses the checked process handle. These checks reduce risk but cannot identify every browser helper or rule out changes after the check. Access restrictions, protected processes and unavailable Windows APIs can prevent inspection or response. Do not elevate the app to work around a blocked action.
 
@@ -41,6 +47,8 @@ The engine checks a single current holder, process creation time, executable pat
 Xach monitors only generated files. Its 16 general decoy types use private storage or separate folders under your home folder, Desktop, Documents, Downloads and Roaming AppData. Open **Decoys** and expand a name to check its full path. If Windows syncs one of these locations, a sync app could copy or open a decoy and trigger an alert. The browser catalog covers Chrome, Edge, Brave, Firefox, Opera, Opera GX, Vivaldi, Yandex and Waterfox. Each has synthetic login, cookie and session files. The files contain no usable credentials. A browser decoy uses an isolated, unregistered profile when the browser is installed. Xach can retire an offline decoy after installation. Software that reads only active profiles may never encounter a decoy.
 
 Xach periodically rechecks applications. For registration-based checks such as Exodus it validates the local executable and checks its signature offline. A verified Exodus installation suppresses its wallet decoy. Browser checks use separate installation logic. Portable installations can lack registration and publisher details can change. Check **Decoys** for entries that could not be verified.
+
+A stealer may read real files before touching a decoy or skip decoys entirely. Freezing a process can limit what it does next. It cannot undo earlier transfers. Keep your antivirus enabled.
 
 Windows opportunistic locks can coalesce several opens, miss activity while rearming, or signal after a short-lived reader has already left. The holder query is best effort. An alert is neither a count of individual reads nor proof of theft. The monitor makes no latency guarantee. There is no service, startup task, Security log policy change, ETW collector, signed file-system minifilter, ELAM driver, online canary, or remote threat feed. System-wide pre-access enforcement would require separate driver engineering and signing. ELAM addresses early boot.
 
@@ -56,7 +64,7 @@ History shows the latest 256 events and up to 128 additional unresolved alerts. 
 
 - For a lock error, exit any other instance and use **Try again**. For unavailable files, check the reason in **Decoys**. The worker retries temporarily unavailable entries about once a second.
 - For integrity failures, unexpected permissions or unexpected redirects, stop the app and preserve the original folder for investigation. Do not follow suspicious links, edit journal lines or weaken permissions.
-- For a full journal or an intentional reset, exit all instances. Once the directory has been verified as a regular, private local folder, rename the entire `ABA Watch` folder in place to a unique archive name. Keep that archive private. Relaunching creates new state with monitoring enabled and the default freeze-and-prompt policy. Archived decoys are no longer watched. Automatic merging and restoration are unsupported.
+- For a full journal or an intentional reset, exit all instances. Once the directory has been verified as a regular, private local folder, rename the entire `ABA Watch` folder in place to a unique archive name. Keep that archive private. Relaunching creates new state with monitoring enabled and the two-minute quarantine policy. Archived decoys are no longer watched. Automatic merging and restoration are unsupported.
 
 ## Build and verify
 
@@ -83,10 +91,10 @@ cargo +stable-x86_64-pc-windows-msvc test --workspace --locked -- --nocapture
 cargo +stable-x86_64-pc-windows-msvc clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-Two optional tests exercise Windows-specific behavior. The first suspends, resumes and ends its own disposable test child and requires an unsigned test binary in a qualifying user directory. The second uses a temporary copy of locally installed Microsoft Edge to check rejection of an unexpected publisher.
+The first optional command exercises Windows 11 process controls on disposable child processes, including the full two-minute countdown. It requires an unsigned test binary in a qualifying user directory. The second uses a temporary copy of locally installed Microsoft Edge to check rejection of an unexpected publisher.
 
 ```powershell
-cargo +stable-x86_64-pc-windows-msvc test -p aba-engine --test monitor owned_child_response --locked -- --ignored --nocapture
+cargo +stable-x86_64-pc-windows-msvc test -p aba-engine --test monitor owned_child --locked -- --ignored --nocapture
 cargo +stable-x86_64-pc-windows-msvc test -p aba-engine --lib signed_image_from_another_publisher_is_withheld --locked -- --ignored --nocapture
 ```
 
@@ -120,12 +128,12 @@ Use the Rust prerequisites above, Python 3.11+ and [Inno Setup](https://jrsoftwa
 python scripts/package.py
 ```
 
-This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.10-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
+This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.11-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
 
 ### Unattended setup
 
 ```powershell
-$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.10-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
+$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.11-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
 ```
 
@@ -136,7 +144,7 @@ Use `/TASKS=startmenu,desktop` for both shortcuts or `/TASKS=""` for neither. Om
 On a clean Windows test account, use PowerShell 7 and the standard Cargo target directory. The test performs a real install and uninstall. It stops if Xach is already installed or either shortcut exists.
 
 ```powershell
-pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.10-x64.exe
+pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.11-x64.exe
 ```
 
 The test checks the checksum, destination guard, Apps & Features entry, binary hash, installed self-test, update relaunches, shortcut targets and choices across reinstalls, preservation of an unrelated file and removal of installed files and shortcuts.
