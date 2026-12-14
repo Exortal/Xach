@@ -64,7 +64,7 @@ Type: files; Name: "{#DesktopLink}.lnk"; Tasks: not desktop; Check: OwnShortcut(
 
 [Run]
 Filename: "{app}\Xach.exe"; WorkingDir: "{app}"; Description: "Open Xach"; Flags: postinstall nowait skipifsilent
-Filename: "{app}\Xach.exe"; WorkingDir: "{app}"; Parameters: "--after-update"; Check: IsAutoUpdate; Flags: nowait
+Filename: "{app}\Xach.exe"; WorkingDir: "{app}"; Parameters: "{code:RestartArguments}"; Check: IsAutoUpdate; Flags: nowait
 
 [Code]
 function GetFileAttributes(Path: String): LongWord;
@@ -78,6 +78,13 @@ function ReleaseFile(Handle: LongWord): Boolean;
 function IsAutoUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:XACHUPDATE|0}') = '1');
+end;
+
+function RestartArguments(Param: String): String;
+begin
+  Result := '--after-update';
+  if ExpandConstant('{param:XACHOPEN|0}') = '1' then
+    Result := '';
 end;
 
 function CheckExecutable(Path: String): String;

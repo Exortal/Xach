@@ -58,6 +58,21 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing $file" }
     }
     Invoke-XachSetup $exe @('--self-test')
+    # Stand in for an existing tray instance so the real installed app can
+    # acknowledge each relaunch without starting a monitor on the test account.
+    $created = $false
+    $reopen = [System.Threading.EventWaitHandle]::new(
+        $false, [System.Threading.EventResetMode]::AutoReset, 'Local\Exortal.Xach.Open', [ref]$created)
+    try {
+        if (!$created) { throw 'An Xach instance already owns the reopen event' }
+        $update = $flags + '/XACHUPDATE=1'
+        Invoke-XachSetup $setupPath $update
+        if (!$reopen.WaitOne(5000)) { throw 'Setup did not relaunch Xach after a tray update' }
+        Invoke-XachSetup $setupPath ($update + '/XACHOPEN=1')
+        if (!$reopen.WaitOne(5000)) { throw 'Setup did not relaunch Xach after a dashboard update' }
+    } finally {
+        $reopen.Dispose()
+    }
     # Reproduce the tray app's sharing violation without starting a monitor.
     $locked = [IO.File]::Open($exe, 'Open', 'Read', 'Read')
     try {
@@ -101,4 +116,4 @@ try {
 foreach ($path in @($root, $menu, $desktop, $key)) {
     if (Test-Path -LiteralPath $path) { throw "Uninstall left $path" }
 }
-Write-Output 'Passed setup, reinstall, shortcuts, self-test, file preservation and uninstall.'
+Write-Output 'Passed setup, update relaunches, reinstall, shortcuts, self-test, file preservation and uninstall.'

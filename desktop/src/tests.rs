@@ -2,11 +2,24 @@ use super::*;
 use aba_engine::{Kind, Reader, Slot};
 
 #[test]
-fn updates_wait_for_an_idle_tray() {
+fn updates_wait_for_idle_dashboard_or_working_tray() {
     let mut app = fixture();
-    app.tray_ready = true;
+    assert!(app.ready_to_update());
+    app.preview = true;
     assert!(!app.ready_to_update());
+    app.preview = false;
+    app.confirm_exit = true;
+    assert!(!app.ready_to_update());
+    app.confirm_exit = false;
+    app.inspect = Some(1);
+    assert!(!app.ready_to_update());
+    app.inspect = None;
+    app.data.frozen = Some(1);
+    assert!(!app.ready_to_update());
+    app.data.frozen = None;
     app.hidden = true;
+    assert!(!app.ready_to_update());
+    app.tray_ready = true;
     assert!(app.ready_to_update());
     app.testing = true;
     assert!(!app.ready_to_update());
@@ -876,6 +889,78 @@ impl Screen {
                 "missing tooltip {hint} at {pos:?}"
             );
         }
+    }
+}
+
+#[test]
+fn later_defers_through_tray_until_reopen_then_counts_down() {
+    let (updates, requests, deliver) = updates::Updates::simulated();
+    let mut ui = Screen::new(fixture());
+    ui.size = vec2(830., 575.);
+    ui.app.tray_ready = true;
+    ui.app.updates = Some(updates);
+    ui.app.tray_action(&ui.ctx, tray::Action::Open);
+    assert!(requests.try_recv().is_ok());
+    deliver(false);
+    if let Some(u) = &mut ui.app.updates {
+        u.poll();
+    }
+    ui.click("Later");
+    ui.settle();
+    assert!(!ui.labels.iter().any(|(s, _)| s == "Update now"));
+    ui.click("Close to tray");
+    assert!(ui.app.hidden);
+    deliver(false);
+    if let Some(u) = &mut ui.app.updates {
+        u.poll();
+        assert!(!u.requested(true));
+    }
+    ui.app.tray_action(&ui.ctx, tray::Action::Open);
+    assert!(requests.try_recv().is_ok());
+    deliver(false);
+    if let Some(u) = &mut ui.app.updates {
+        u.poll();
+    }
+    ui.settle();
+    assert!(
+        ui.labels
+            .iter()
+            .any(|(s, _)| s.contains("Restarting Xach in"))
+    );
+    assert!(!ui.app.updates.as_mut().is_some_and(|u| u.requested(false)));
+    ui.app.testing = true;
+    ui.time += 10.;
+    ui.settle();
+    assert!(!ui.labels.iter().any(|(s, _)| s == "Update now"));
+    ui.app.testing = false;
+    ui.settle();
+    assert!(!ui.app.updates.as_mut().is_some_and(|u| u.requested(false)));
+    ui.time += 8.;
+    ui.frame(vec![]);
+    assert!(ui.app.updates.as_mut().is_some_and(|u| u.requested(false)));
+}
+
+#[test]
+fn periodic_check_and_failed_setup_wait_for_update_now() {
+    for attempted in [false, true] {
+        let (mut updates, requests, deliver) = updates::Updates::simulated();
+        let mut ui = Screen::new(fixture());
+        if attempted {
+            updates.reopen();
+            assert!(requests.try_recv().is_ok());
+        }
+        deliver(attempted);
+        updates.poll();
+        if attempted {
+            assert!(!updates.requested(true));
+        }
+        ui.app.updates = Some(updates);
+        ui.settle();
+        ui.time += 60.;
+        ui.settle();
+        assert!(!ui.app.updates.as_mut().is_some_and(|u| u.requested(false)));
+        ui.click("Update now");
+        assert!(ui.app.updates.as_mut().is_some_and(|u| u.requested(false)));
     }
 }
 

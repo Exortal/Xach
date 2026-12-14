@@ -36,9 +36,9 @@ Xach creates files that look like password exports, browser logins and other sen
 
 ## Downloads and updates
 
-The first installer has no Windows publisher signature, so SmartScreen may warn you. [Check the SHA-256](docs/guide.md#verify-a-download) before running it. If you have 0.1.7 or earlier, choose **Exit Xach** in the tray and run the latest installer once.
+The installer has no Windows publisher signature, so SmartScreen may warn you. [Check the SHA-256](docs/guide.md#verify-a-download) before running it. If an older copy hasn't updated, choose **Exit Xach** in the tray and run the latest installer once.
 
-Installed copies from 0.1.8 check GitHub on launch and daily. Xach verifies a signed update manifest and the installer checksum before restarting from the tray. You can disable checks in **Settings → Updates**. Alert history stays on your PC.
+Xach checks GitHub when you open it and every six hours. When you reopen Xach with a verified update ready, a small popup counts down eight seconds before restarting. Choose **Later** to wait until the next time you open it. Check your version or turn off [automatic updates](docs/guide.md#automatic-updates) in **Settings → Updates**.
 
 ---
 

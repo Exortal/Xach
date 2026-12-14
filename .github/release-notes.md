@@ -1,8 +1,8 @@
-**Close to tray** is now a button in the sidebar. It hides the dashboard and keeps monitoring running or paused as you left it. Click the mint X near the clock to reopen Xach. **Exit Xach** still stops the app and releases temporary freezes.
+**Xach now checks for updates when you reopen it**, including from the tray or a shortcut. When an update is ready, a small popup gives you eight seconds to choose **Update now** or **Later**. Leave it alone and Xach installs the update and reopens the dashboard.
 
-Xach checks GitHub for updates at launch and daily. It verifies a signed manifest and the installer checksum before updating from the tray. You can turn this off in **Settings → Updates**.
+**Later** postpones that update until you reopen Xach. Routine checks while you work show the popup without a countdown. You can also check manually in **Settings → Updates**. Xach waits for you to review alerts and for freezes and self-tests to finish before restarting.
 
-**Download Xach-Setup-x64.exe** for Windows 10 or 11 on x64. Use your normal Windows account. If you have 0.1.7 or earlier, choose **Exit Xach** from the tray, run this installer once, then reopen Xach. Your existing history and preferences stay in place.
+**Upgrading from an older version?** If it hasn't updated automatically, choose **Exit Xach** from the tray, run **Xach-Setup-x64.exe** once and reopen Xach. Use your normal account on Windows 10 or 11 x64. Your history and preferences stay in place.
 
 The installer has no Windows publisher signature. SmartScreen may warn you. Check the SHA-256 against **SHA256SUMS.txt** before installing. Keep your antivirus enabled.
 

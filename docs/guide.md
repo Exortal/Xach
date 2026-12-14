@@ -94,17 +94,21 @@ The file symlink subcase reports a skip when Windows denies symlink creation. Th
 
 ## Automatic updates
 
-If you have 0.1.7 or earlier, right-click the Xach icon near the clock, choose **Exit Xach**, then install the current release and open Xach once. Those older builds have no updater.
+If you're on 0.1.7 or earlier, or if a newer copy missed an update, choose **Exit Xach** from the tray, run the [current installer](https://github.com/Exortal/Xach/releases/latest/download/Xach-Setup-x64.exe) once and reopen Xach.
 
-From 0.1.8, installed copies check GitHub when opened and every 24 hours while running. **Settings → Updates** shows the result and lets you turn checks off. Standalone builds outside the installation folder skip these checks. Monitoring and history stay local. GitHub receives normal HTTPS requests, including your IP address. Xach sends no history, filenames or alert details with an update check.
+Starting with 0.1.10, installed copies check GitHub when you launch Xach, reopen the dashboard from the tray or a shortcut, and every six hours while running. In **Settings → Updates** you can see your version, choose **Check for updates** or turn automatic updates off. Standalone builds outside the installation folder skip these checks.
 
-The app uses Windows curl to fetch [update.txt](https://github.com/Exortal/Xach/releases/latest/download/update.txt). It verifies the Ed25519 signature with the [embedded public key](../desktop/update.pub), then fetches the matching Windows installer only for a higher version. It checks the signed SHA-256 digest before caching in `%LOCALAPPDATA%\Xach\Updates` and again before running setup. Network and verification failures are reported in Settings and retried on the next check.
+- **When you open Xach**, a small popup counts down eight seconds once an update is verified. Choose **Update now** to skip the wait or **Later** to postpone that release until you reopen the dashboard. If you do nothing, Xach updates and reopens.
+- **While you're using Xach**, a scheduled check can show the same popup without a countdown. Xach waits for you to choose **Update now** or close to the tray.
+- **In the tray**, Xach can install a verified update and return to the tray. Closing to the tray respects **Later**. Updates wait until you've reviewed pending alerts and any freezes or self-tests have ended. Monitoring pauses briefly during installation.
 
-Close the dashboard to the tray after reviewing pending alerts. Installation waits for active freezes and self-tests to finish. Monitoring pauses briefly while Setup installs the update and reopens Xach in the tray. If Setup reports a problem, reopen Xach and check Overview. For a manual upgrade, use the steps below.
+The app uses Windows curl to fetch [update.txt](https://github.com/Exortal/Xach/releases/latest/download/update.txt). It verifies the Ed25519 signature with the [embedded public key](../desktop/update.pub), then fetches the installer only for a higher version. It checks the signed SHA-256 digest before caching in `%LOCALAPPDATA%\Xach\Updates` and again before running Setup. If you reopen offline, Xach can reuse a complete download after verifying the cached signature and checksum. GitHub receives normal HTTPS requests, including your IP address. Xach sends no history, filenames or alert details.
+
+If a check fails, Xach shows the result in Settings and retries in 15 minutes. If Setup fails or you cancel it, reopen Xach and choose **Update now** to retry. Xach won't keep restarting to try the same installer.
 
 ## Windows installer
 
-Choose **Exit Xach** from the dashboard or right-click the Xach tray icon and choose **Exit Xach** before installing an update or removing it through **Settings → Apps → Installed apps** (Windows 10 uses **Apps & features**). Setup uses `%LOCALAPPDATA%\Programs\Xach` for this account without elevation. The Start menu shortcut is selected by default. The Desktop shortcut is optional. Updating remembers these choices. Setup adds no startup task. Keep a portable copy closed when using the installed app.
+Choose **Exit Xach** from the dashboard or right-click the Xach tray icon and choose **Exit Xach** before manually installing an update or removing it through **Settings → Apps → Installed apps** (Windows 10 uses **Apps & features**). Setup uses `%LOCALAPPDATA%\Programs\Xach` for this account without elevation. The Start menu shortcut is selected by default. The Desktop shortcut is optional. Updating remembers these choices. Setup adds no startup task. Keep a portable copy closed when using the installed app.
 
 Updates and uninstall leave preferences in `HKCU\Software\Xach` and private data in `%LOCALAPPDATA%\ABA Watch` intact, including history, quarantined files and decoys. Uninstall does not restore quarantined files. The app folder contains a managed copy of the source code and licenses. Make a separate copy before editing or building that source.
 
@@ -116,12 +120,12 @@ Use the Rust prerequisites above, Python 3.11+ and [Inno Setup](https://jrsoftwa
 python scripts/package.py
 ```
 
-This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.9-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
+This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.10-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
 
 ### Unattended setup
 
 ```powershell
-$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.9-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
+$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.10-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
 ```
 
@@ -132,10 +136,10 @@ Use `/TASKS=startmenu,desktop` for both shortcuts or `/TASKS=""` for neither. Om
 On a clean Windows test account, use PowerShell 7 and the standard Cargo target directory. The test performs a real install and uninstall. It stops if Xach is already installed or either shortcut exists.
 
 ```powershell
-pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.9-x64.exe
+pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.10-x64.exe
 ```
 
-The test checks the checksum, destination guard, Apps & Features entry, binary hash, installed self-test, shortcut targets and choices across reinstalls, preservation of an unrelated file and removal of installed files and shortcuts.
+The test checks the checksum, destination guard, Apps & Features entry, binary hash, installed self-test, update relaunches, shortcut targets and choices across reinstalls, preservation of an unrelated file and removal of installed files and shortcuts.
 
 ## Migration from ABA
 

@@ -23,6 +23,15 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
+    let shortcut = if updates::installed_root().is_some() {
+        match xach::Reopen::connect() {
+            Ok(None) => return ExitCode::SUCCESS,
+            Ok(event) => event,
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
     if !xach::set_app_identity() {
         eprintln!("Could not set the Xach taskbar identity.");
     }
@@ -43,6 +52,14 @@ fn main() -> ExitCode {
         Box::new(|cc| {
             configure(&cc.egui_ctx);
             let mut app = App::new(&cc.egui_ctx, cc);
+            if let Some(shortcut) = shortcut {
+                let wake = xach::dashboard_wake(cc);
+                let ctx = cc.egui_ctx.clone();
+                app.shortcut = Some(shortcut.listen(move || {
+                    wake(false);
+                    ctx.request_repaint();
+                }));
+            }
             app.tray = tray::Tray::new(cc).ok();
             app.return_to_tray = after_update && app.tray.is_some();
             Ok(Box::new(app))
@@ -206,6 +223,7 @@ fn setup_change(change: &Change) -> bool {
 #[derive(Default)]
 struct App {
     updates: Option<updates::Updates>,
+    shortcut: Option<std::sync::mpsc::Receiver<()>>,
     return_to_tray: bool,
     theme: ThemeState,
     worker: Option<Monitor>,
@@ -257,7 +275,13 @@ impl App {
     }
     fn tray_action(&mut self, ctx: &Context, action: tray::Action) {
         match action {
-            tray::Action::Open => self.open_dashboard(ctx),
+            tray::Action::Open => {
+                self.return_to_tray = false;
+                if let Some(updates) = &mut self.updates {
+                    updates.reopen();
+                }
+                self.open_dashboard(ctx);
+            }
             tray::Action::Toggle => {
                 if self.data.error.is_none()
                     && !self.data.slots.is_empty()
@@ -275,6 +299,9 @@ impl App {
     fn hide_dashboard(&mut self, ctx: &Context) {
         self.confirm_exit = false;
         self.hidden = true;
+        if let Some(updates) = &mut self.updates {
+            updates.hide();
+        }
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
     }
     fn handle_close(&mut self, ctx: &Context) {
@@ -291,6 +318,13 @@ impl App {
             .is_some_and(|tray| tray.sync(&self.data, closing));
         if !self.tray_ready && self.hidden {
             self.open_dashboard(ctx);
+        }
+        if self
+            .shortcut
+            .as_ref()
+            .is_some_and(|rx| rx.try_recv().is_ok())
+        {
+            self.tray_action(ctx, tray::Action::Open);
         }
         while let Some(action) = self.tray.as_ref().and_then(tray::Tray::next) {
             self.tray_action(ctx, action);
@@ -1038,9 +1072,10 @@ impl App {
     }
     fn settings(&mut self, ui: &mut Ui) {
         self.theme.controls(ui);
+        let safe = self.ready_to_update();
         if let Some(updates) = &mut self.updates {
             ui.separator();
-            updates.controls(ui);
+            updates.controls(ui, safe);
         }
         ui.separator();
         title(ui, "When an app opens a decoy");
@@ -1419,12 +1454,17 @@ impl App {
                 self.confirm_exit = false;
             }
         }
+        let safe = self.ready_to_update() && !self.hidden;
+        if let Some(updates) = &mut self.updates {
+            updates.prompt(ctx, safe);
+        }
     }
 }
 impl App {
     fn ready_to_update(&self) -> bool {
-        self.hidden
-            && self.tray_ready
+        (!self.hidden || self.tray_ready)
+            && !self.confirm_exit
+            && !self.preview
             && !self.testing
             && !self.exiting
             && !self.restart_requested
@@ -1453,6 +1493,9 @@ impl eframe::App for App {
         ));
         self.receive(ctx);
         self.update_tray(ctx);
+        if let Some(updates) = &mut self.updates {
+            updates.poll();
+        }
         if self.hidden && !self.exiting && ctx.input(|i| i.viewport().close_requested()) {
             xach::dashboard_wake(frame)(false);
         }
@@ -1468,7 +1511,11 @@ impl eframe::App for App {
         }
         // Include sidebar clicks in the idle check, but let a native close finish first.
         let idle = self.ready_to_update() && !ctx.input(|i| i.viewport().close_requested());
-        if self.updates.as_mut().is_some_and(|u| u.poll(idle)) {
+        if self
+            .updates
+            .as_mut()
+            .is_some_and(|u| u.install(idle, self.hidden))
+        {
             self.exiting = true;
         }
         if self.exiting {
@@ -1480,8 +1527,10 @@ impl eframe::App for App {
         if self.restart_requested {
             self.worker.take();
             let tray = self.tray.take();
+            let shortcut = self.shortcut.take();
             *self = Self::new(ctx, frame);
             self.tray = tray;
+            self.shortcut = shortcut;
             ctx.request_repaint();
         }
     }
