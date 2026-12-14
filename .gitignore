@@ -1,0 +1,12 @@
+/target/
+/dist/
+*.pdb
+/Xach-film/
+/Xach-v2/
+/brand/
+__pycache__/
+*.zip
+*.pem
+*.key
+*.pfx
+.env*

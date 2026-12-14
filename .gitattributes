@@ -1,0 +1,12 @@
+* text=auto
+*.rs text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.mjs text eol=lf
+*.vtt text eol=lf
+*.png binary
+*.ico binary
+*.mp4 binary
+*.jpg binary

@@ -1,0 +1,45 @@
+WEBVTT
+
+00:00:00.023 --> 00:00:03.065
+Okay, but how do you know
+the tripwire's working on your PC?
+
+00:00:03.100 --> 00:00:05.022
+You can actually check that right here.
+
+00:00:05.057 --> 00:00:07.972
+On the overview, click Run self-test.
+
+00:00:08.007 --> 00:00:10.113
+There we go. Five out of five.
+
+00:00:10.148 --> 00:00:11.755
+Let's open the report.
+
+00:00:11.790 --> 00:00:15.788
+First, Xach made a temporary
+decoy and started watching it.
+
+00:00:15.823 --> 00:00:17.988
+Then it opened the file locally.
+
+00:00:18.023 --> 00:00:19.978
+This is the line I care about.
+
+00:00:20.013 --> 00:00:21.713
+Windows picked up the file opening.
+
+00:00:21.748 --> 00:00:25.055
+And down here, you can see
+Xach cleaned up after itself.
+
+00:00:25.090 --> 00:00:27.922
+That checks the tripwire.
+We didn't run malware here.
+
+00:00:27.957 --> 00:00:30.445
+A stealer that misses
+the decoys could slip through,
+
+00:00:30.480 --> 00:00:31.922
+so keep your antivirus on.
