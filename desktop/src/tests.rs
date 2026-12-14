@@ -759,6 +759,7 @@ use egui::Event as Input;
 
 struct Screen {
     copied: Option<String>,
+    visibility: Option<bool>,
     ctx: Context,
     app: App,
     size: Vec2,
@@ -773,6 +774,7 @@ impl Screen {
         Self {
             ctx,
             copied: None,
+            visibility: None,
             app,
             size: vec2(830., 1100.),
             time: 0.,
@@ -793,6 +795,14 @@ impl Screen {
             |ctx| self.app.draw(ctx),
         );
         self.labels.clear();
+        self.visibility = frame.viewport_output[&ViewportId::ROOT]
+            .commands
+            .iter()
+            .rev()
+            .find_map(|command| match command {
+                ViewportCommand::Visible(visible) => Some(*visible),
+                _ => None,
+            });
         for command in frame.platform_output.commands {
             if let OutputCommand::CopyText(text) = command {
                 self.copied = Some(text);
@@ -867,6 +877,36 @@ impl Screen {
             );
         }
     }
+}
+
+#[test]
+fn dashboard_close_to_tray_hides_without_changing_monitoring() {
+    let mut ui = Screen::new(fixture());
+    ui.size = vec2(830., 575.);
+    ui.app.tray_ready = true;
+    for enabled in [true, false] {
+        ui.app.data.enabled = enabled;
+        ui.click("Close to tray");
+        assert_eq!(ui.visibility, Some(false));
+        assert!(ui.app.hidden && !ui.app.exiting && !ui.app.confirm_exit);
+        assert!(ui.app.sent.is_empty());
+        ui.app.tray_action(&ui.ctx, tray::Action::Open);
+        ui.frame(vec![]);
+        assert_eq!(ui.visibility, Some(true));
+        assert!(!ui.app.hidden);
+        assert_eq!(ui.app.data.enabled, enabled);
+    }
+}
+
+#[test]
+fn dashboard_only_offers_close_to_tray_when_available() {
+    let mut app = fixture();
+    let unavailable = render(&mut app);
+    assert!(unavailable.contains("Tray unavailable") && !unavailable.contains("Close to tray"));
+    app.tray_ready = true;
+    app.data.error = Some("Offline".into());
+    let stopped = render(&mut app);
+    assert!(stopped.contains("Monitoring stopped") && !stopped.contains("Close to tray"));
 }
 
 #[test]

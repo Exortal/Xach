@@ -272,12 +272,15 @@ impl App {
             }
         }
     }
+    fn hide_dashboard(&mut self, ctx: &Context) {
+        self.confirm_exit = false;
+        self.hidden = true;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+    }
     fn handle_close(&mut self, ctx: &Context) {
         if !self.exiting && self.tray_ready && self.data.error.is_none() {
-            self.confirm_exit = false;
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-            self.hidden = true;
+            self.hide_dashboard(ctx);
         }
     }
     fn update_tray(&mut self, ctx: &Context) {
@@ -425,15 +428,33 @@ impl App {
                         13.,
                         p.sub,
                     ));
-                    let note = if !self.tray_ready {
-                        "Tray unavailable"
-                    } else if self.data.error.is_some() {
-                        "Monitoring stopped"
-                    } else {
-                        "Close to tray"
-                    };
-                    ui.label(text(note, 14., p.ink))
-                        .on_hover_text(self.tray_help());
+                    if !self.tray_ready || self.data.error.is_some() {
+                        let note = if self.tray_ready {
+                            "Monitoring stopped"
+                        } else {
+                            "Tray unavailable"
+                        };
+                        ui.label(text(note, 14., p.ink))
+                            .on_hover_text(self.tray_help());
+                    } else if ui
+                        .add_sized(
+                            [ui.available_width(), 34.],
+                            Button::new(text("Close to tray", 14.5, p.accent).strong())
+                                .fill(p.tint)
+                                .corner_radius(7),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text(self.tray_help())
+                        .clicked()
+                    {
+                        // Explorer may have restarted since the last tray status change.
+                        if let Some(tray) = &mut self.tray {
+                            self.tray_ready = tray.sync(&self.data, true);
+                        }
+                        if self.tray_ready {
+                            self.hide_dashboard(ctx);
+                        }
+                    }
                     if link(ui, "Exit Xach") {
                         self.confirm_exit = true;
                     }
@@ -1440,16 +1461,15 @@ impl eframe::App for App {
             && self.data.error.is_none()
             && self.data.pending().next().is_none()
         {
-            self.hidden = true;
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-        }
-        // Let a close-to-tray event finish before asking Windows to exit.
-        let idle = self.ready_to_update() && !ctx.input(|i| i.viewport().close_requested());
-        if self.updates.as_mut().is_some_and(|u| u.poll(idle)) {
-            self.exiting = true;
+            self.hide_dashboard(ctx);
         }
         if !self.hidden && !self.exiting {
             self.draw(ctx);
+        }
+        // Include sidebar clicks in the idle check, but let a native close finish first.
+        let idle = self.ready_to_update() && !ctx.input(|i| i.viewport().close_requested());
+        if self.updates.as_mut().is_some_and(|u| u.poll(idle)) {
+            self.exiting = true;
         }
         if self.exiting {
             if !ctx.input(|i| i.viewport().close_requested()) && !xach::request_exit(frame) {

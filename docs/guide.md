@@ -24,7 +24,7 @@ Stop if the hashes differ. Matching hashes check that you have the published byt
 3. On **Overview**, select **Run self-test**. The report shows whether Xach created a temporary decoy, armed its Windows file watch, read the file locally, detected the opening and removed the file. **Show report** reopens the latest checks. Earlier versions saved only a summary. This local test runs even while monitoring is paused and does not exercise malware blocking or process response.
    - **Preview alert** shows a fictional app and file. It sends no commands and creates no history entry. A new real alert closes the preview.
    - In **Decoys**, select a browser or file name to see its location and details. The single help icon beside **Browser protection** explains how Xach keeps decoys separate from your browser data.
-4. Close the dashboard to keep Xach in the Windows notification area. Click the mint X icon near the clock or under **Show hidden icons** to reopen it. New alerts bring the dashboard back. Right-click the icon to pause, resume, or choose **Exit Xach** to stop monitoring and release temporary freezes. If the tray is unavailable, minimize the window instead. Launch Xach again after signing in. **Pause monitoring** persists across launches. Existing synthetic files stay on disk. Application registration checks can still retire them while paused.
+4. Click **Close to tray** in the sidebar or the **×** on the title bar to keep Xach in the Windows notification area. Click the mint X icon near the clock or under **Show hidden icons** to reopen it. New alerts bring the dashboard back. Right-click the icon to pause, resume, or choose **Exit Xach** to stop monitoring and release temporary freezes. If the tray is unavailable, minimize the window instead. Launch Xach again after signing in. **Pause monitoring** persists across launches. Existing synthetic files stay on disk. Application registration checks can still retire them while paused.
 5. Use **Review alerts** or select an entry in **History**. Check the time, affected file and available process details. **Allow once** acknowledges that single alert. It does not change Windows file permissions. **Trust this session** covers only this decoy type for the same running process, identified by PID and creation time. A different decoy can still raise an alert. Further matching observations remain in history. Use **Settings** to clear trust. Trust resets at exit.
 6. In **History**, choose **Access alerts only** and **Still awaiting review** to find unresolved alerts. Open an alert to see its status, recent responses and suggested next step. **Copy summary** excludes file and program names, paths, identifiers and raw messages. **Copy details** can include private information.
 
@@ -116,12 +116,12 @@ Use the Rust prerequisites above, Python 3.11+ and [Inno Setup](https://jrsoftwa
 python scripts/package.py
 ```
 
-This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.8-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
+This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.9-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
 
 ### Unattended setup
 
 ```powershell
-$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.8-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
+$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.9-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
 ```
 
@@ -132,7 +132,7 @@ Use `/TASKS=startmenu,desktop` for both shortcuts or `/TASKS=""` for neither. Om
 On a clean Windows test account, use PowerShell 7 and the standard Cargo target directory. The test performs a real install and uninstall. It stops if Xach is already installed or either shortcut exists.
 
 ```powershell
-pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.8-x64.exe
+pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.9-x64.exe
 ```
 
 The test checks the checksum, destination guard, Apps & Features entry, binary hash, installed self-test, shortcut targets and choices across reinstalls, preservation of an unrelated file and removal of installed files and shortcuts.
