@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xach — A file tripwire for Windows</title>
+  <meta name="description" content="Xach watches decoy files on your Windows PC. Get an alert when an app accesses one, review the details and test the monitor yourself.">
+  <meta name="theme-color" content="#091113">
+  <meta property="og:title" content="Xach — A file tripwire for Windows">
+  <meta property="og:description" content="Watch a 32-second self-test, explore the app and download Xach for Windows 10 and 11.">
+  <meta property="og:image" content="https://exortal.github.io/Xach/media/poster.jpg">
+  <meta property="og:url" content="https://exortal.github.io/Xach/">
+  <link rel="canonical" href="https://exortal.github.io/Xach/">
+  <link rel="icon" type="image/png" href="media/icon.png">
+  <link rel="preload" href="media/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="./" aria-label="Xach home"><img src="media/xach-dark.svg" width="121" height="37" alt="Xach"></a>
+    <nav aria-label="Main">
+      <a href="#demo">Demo</a>
+      <a href="#install">Setup</a>
+      <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md">Guide</a>
+      <a class="repo" href="https://github.com/Exortal/Xach">GitHub
+        <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap">
+        <div class="pitch">
+          <p class="label">A file tripwire for Windows</p>
+          <h1 id="title">Who opened<br><span>accounts.csv</span>?</h1>
+          <p class="intro">Xach watches a fake password export and other decoy files. When Windows signals access, Xach alerts you and checks which app has the file open.</p>
+          <div class="actions">
+            <a class="download" href="https://github.com/Exortal/Xach/releases/latest/download/Xach-Setup-x64.exe">
+              <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" stroke="none" d="M0 0h8.3v8.3H0zM9.7 0H18v8.3H9.7zM0 9.7h8.3V18H0zM9.7 9.7H18V18H9.7z"/></svg>
+              Download Xach
+            </a>
+            <a class="watch" href="#demo">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5 15.5 12 10 15.5Z" fill="currentColor" stroke="none"/></svg>
+              Demo <span>0:32</span>
+            </a>
+          </div>
+          <p class="fine">Windows 10 &amp; 11, x64 <span>·</span> <a href="https://github.com/Exortal/Xach/releases/latest">Release notes</a> <span>·</span> <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#verify-a-download">Verify download</a></p>
+        </div>
+        <figure aria-label="Explore screenshots of Xach 0.1.7">
+          <a class="screen" href="media/preview.png" title="Open full-size screenshot">
+            <img id="shot" src="media/preview.png" width="1485" height="1050" fetchpriority="high" alt="Xach alert preview for accounts.csv. The example app is SampleApp.exe.">
+            <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
+          </a>
+          <figcaption>
+            <a href="media/preview.png" aria-current="true" data-alt="Xach alert preview for accounts.csv. The example app is SampleApp.exe.">Alert</a>
+            <a href="media/overview.png" data-alt="Overview showing active monitoring and 43 armed decoys.">Overview</a>
+            <a href="media/decoys.png" data-alt="Decoys lists browser profiles and the watch status for each.">Decoys</a>
+            <a href="media/report.png" data-alt="All five checks in the local file self-test passed.">Self-test</a>
+            <a href="media/light.png" data-alt="Settings in light mode with the default response selected.">Settings</a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap demo split" id="demo" aria-labelledby="demo-heading">
+      <div>
+        <p class="label">32-second walkthrough</p>
+        <h2 id="demo-heading">Test it on your PC.</h2>
+        <p>On Overview, select <strong>Run self-test</strong>. Xach creates a temporary file, watches it, opens it and checks that Windows noticed. Then it removes the file.</p>
+        <p>Open <strong>Show report</strong> to see each result. Try <strong>Preview alert</strong> to practice reviewing a fictional case.</p>
+        <a class="text-link" href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#getting-started">Read the guide <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="player">
+        <video controls playsinline preload="none" poster="media/poster.jpg" width="1600" height="900" aria-label="Xach self-test demonstration with English narration">
+          <source src="media/demo.mp4" type="video/mp4">
+          <track src="media/demo.vtt" kind="captions" srclang="en" label="English">
+          <a href="media/demo.mp4">Watch the demo</a>
+        </video>
+        <button type="button" hidden aria-label="Play the 32-second Xach demo">
+          <span><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2 14 8 4 14Z" fill="currentColor" stroke="none"/></svg>Play 0:32</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="wrap split setup" id="install" aria-labelledby="setup-heading">
+      <div>
+        <h2 id="setup-heading">Before you install</h2>
+        <p>Xach watches only the decoys it creates. Anything that skips those files can go unnoticed. <strong>Keep your antivirus on.</strong></p>
+        <a class="text-link" href="https://github.com/Exortal/Xach/releases/latest">Get the latest release <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="questions">
+        <details open>
+          <summary>How do I get started?</summary>
+          <p>The installer has no Windows publisher signature, so SmartScreen may warn you. <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#verify-a-download">Check the SHA-256</a> before running it. Install under your usual account, then open Xach. Closing the window keeps it in the tray. Start it again after signing in to Windows.</p>
+        </details>
+        <details>
+          <summary>What does an alert mean?</summary>
+          <p>Windows signaled activity on a decoy. Search and backup tools can trigger this, and the app still holding the file may differ from the one that opened it. Review the details before acting.</p>
+          <p>By default, Xach can pause an eligible background process for up to 30 seconds and asks before removing a file. <a href="https://github.com/Exortal/Xach/blob/main/docs/guide.md#process-controls">Review process controls</a>.</p>
+        </details>
+        <details>
+          <summary>What stays on my PC?</summary>
+          <p>Decoys contain no working credentials. Browser decoys use separate profiles. Xach stores your alert history locally and sends none of it to GitHub when checking for updates. Tools that sync your folders may copy decoys.</p>
+        </details>
+        <details>
+          <summary>How do updates work?</summary>
+          <p>On 0.1.7 or earlier, choose <strong>Exit Xach</strong> from the tray and run the latest installer once.</p>
+          <p>Installed copies starting with 0.1.8 check GitHub at launch and every 24 hours. Xach verifies a signed manifest and the installer checksum. Once you’ve reviewed alerts and closed the dashboard to the tray, it can briefly pause monitoring, update and restart. Turn checks off in <strong>Settings → Updates</strong>.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <div>
+      <p>Xach by <a href="https://github.com/Exortal">Exortal</a>. Based on <a href="https://github.com/vulnix0x4/a-better-antivirus/tree/b2bbf14614a6ff7dc64710eaba8bd5a1ca06d94a">A Better Antivirus</a> by Vulnix.</p>
+      <p>Demo and screenshots show Xach 0.1.7.</p>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/Exortal/Xach">Source</a>
+      <a href="https://github.com/Exortal/Xach/issues">Report an issue</a>
+      <a href="https://github.com/Exortal/Xach/blob/main/LICENSE">GPL-3.0</a>
+    </nav>
+  </footer>
+</body>
+</html>

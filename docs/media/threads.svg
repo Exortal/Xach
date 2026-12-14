@@ -1,0 +1,32 @@
+<svg viewBox="0 0 1520 800" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="thread">
+      <stop stop-color="#66f6ce" stop-opacity="0"/>
+      <stop offset=".22" stop-color="#66f6ce" stop-opacity=".33"/>
+      <stop offset=".6" stop-color="#23c29c" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#66f6ce" stop-opacity=".04"/>
+    </linearGradient>
+    <path id="wire" d="M-40 430C420 430 378 80 780 80S1150 660 1630 660" stroke="url(#thread)" stroke-width=".85"/>
+    <g id="bundle">
+      <use href="#wire"/>
+      <use href="#wire" transform="rotate(0.5 600 450)"/>
+      <use href="#wire" transform="rotate(1 600 450)"/>
+      <use href="#wire" transform="rotate(1.5 600 450)"/>
+      <use href="#wire" transform="rotate(2 600 450)"/>
+      <use href="#wire" transform="rotate(2.5 600 450)"/>
+      <use href="#wire" transform="rotate(3 600 450)"/>
+      <use href="#wire" transform="rotate(3.5 600 450)"/>
+    </g>
+  </defs>
+  <g transform="translate(0 -10)">
+    <use href="#bundle" transform="rotate(-16 600 450)"/>
+    <use href="#bundle" transform="rotate(-12 600 450)"/>
+    <use href="#bundle" transform="rotate(-8 600 450)"/>
+    <use href="#bundle" transform="rotate(-4 600 450)"/>
+    <use href="#bundle"/>
+    <use href="#bundle" transform="rotate(4 600 450)"/>
+    <use href="#bundle" transform="rotate(8 600 450)"/>
+    <use href="#bundle" transform="rotate(12 600 450)"/>
+    <use href="#bundle" transform="rotate(16 600 450)"/>
+  </g>
+</svg>
