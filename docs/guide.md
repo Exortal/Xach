@@ -151,7 +151,7 @@ The test checks the checksum, destination guard, Apps & Features entry, binary h
 
 ## Migration from ABA
 
-See the [ABA archive comparison](aba-comparison.md) for the later source review, changes in 0.1.1 and remaining gaps.
+See [Xach 0.1.12 vs. A Better Antivirus 0.12.3](aba-comparison.md) for the Windows setup, privacy, response and update differences, with links to both projects' sources.
 
 The original migration reference is commit `b2bbf14614a6ff7dc64710eaba8bd5a1ca06d94a`. This repository contains an independent Rust rewrite.
 
