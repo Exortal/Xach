@@ -416,7 +416,7 @@ fn native_tray_opens_and_exits_hidden_window() -> Result<(), Box<dyn std::error:
     };
     let stage = Arc::new(AtomicUsize::new(0));
     let progress = stage.clone();
-    eframe::run_native(
+    window::run(
         "Tray test",
         options,
         Box::new(move |cc| {

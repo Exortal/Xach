@@ -128,12 +128,12 @@ Use the Rust prerequisites above, Python 3.11+ and [Inno Setup](https://jrsoftwa
 python scripts/package.py
 ```
 
-This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.11-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
+This runs `cargo build --release --locked --quiet`, verifies the x64 binary, runs its self-test, stages the source and third-party notices, and compiles `installer\Xach.iss`. Distribute `dist\Xach-Setup-0.1.12-x64.exe` with `dist\SHA256SUMS.txt`. The version comes from Cargo. The unsigned build may trigger a Windows SmartScreen warning.
 
 ### Unattended setup
 
 ```powershell
-$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.11-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
+$setup = Start-Process -FilePath .\dist\Xach-Setup-0.1.12-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=startmenu' -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
 ```
 
@@ -144,7 +144,7 @@ Use `/TASKS=startmenu,desktop` for both shortcuts or `/TASKS=""` for neither. Om
 On a clean Windows test account, use PowerShell 7 and the standard Cargo target directory. The test performs a real install and uninstall. It stops if Xach is already installed or either shortcut exists.
 
 ```powershell
-pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.11-x64.exe
+pwsh -NoProfile -File .\scripts\verify-installer.ps1 -Setup .\dist\Xach-Setup-0.1.12-x64.exe
 ```
 
 The test checks the checksum, destination guard, Apps & Features entry, binary hash, installed self-test, update relaunches, shortcut targets and choices across reinstalls, preservation of an unrelated file and removal of installed files and shortcuts.

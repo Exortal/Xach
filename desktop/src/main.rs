@@ -14,6 +14,7 @@ mod diagnostics;
 mod theme;
 mod tray;
 mod updates;
+mod window;
 use theme::{ThemeState, help, palette};
 
 fn main() -> ExitCode {
@@ -49,7 +50,7 @@ fn main() -> ExitCode {
             .with_icon(icon),
         ..Default::default()
     };
-    match eframe::run_native(
+    match window::run(
         "Xach",
         options,
         Box::new(|cc| {
