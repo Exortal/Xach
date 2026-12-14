@@ -81,7 +81,9 @@ pub(crate) fn current_user() -> Result<String> {
     user(unsafe { GetCurrentProcess() })
 }
 fn descriptor(sid: &str) -> Result<Local> {
-    let text: Vec<_> = format!("D:P(A;;FA;;;{sid})(A;;FA;;;SY)\0")
+    // Windows may otherwise choose the Administrators group as the owner.
+    // Always create private objects with the same user SID we verify on open.
+    let text: Vec<_> = format!("O:{sid}D:P(A;;FA;;;{sid})(A;;FA;;;SY)\0")
         .encode_utf16()
         .collect();
     let mut out = null_mut();
